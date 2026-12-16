@@ -1,0 +1,3 @@
+add_library(nds_lab3_generators INTERFACE)
+
+target_link_libraries(nds_lab3_generators INTERFACE nds_lab3_graph)

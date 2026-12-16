@@ -1,0 +1,29 @@
+# Local CMake builds and editor indexes
+/build/
+/build-*/
+/cmake-build-*/
+/compile_commands.json
+/CMakeUserPresets.json
+/.cache/
+
+# Compiler output
+*.d
+*.o
+*.obj
+*.gch
+*.pch
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+*.exe
+*.out
+*.dSYM/
+
+# Local editor and system files
+/.vscode/
+/.idea/
+.DS_Store
+
+AGENTS.md
