@@ -1,6 +1,10 @@
 add_library(nds_lab3_containers INTERFACE
     dynamic_array.hpp
     dynamic_array.tpp
+    binary_heap.hpp
+    binary_heap.tpp
+    queue.hpp
+    queue.tpp
 )
 
 target_include_directories(nds_lab3_containers INTERFACE "${PROJECT_SOURCE_DIR}/include")
