@@ -39,6 +39,10 @@ public:
     void push_back(const T& value) requires std::is_copy_constructible_v<T>;
     void push_back(T&& value) requires can_relocate;
 
+    template <typename... Args>
+        requires (can_relocate && std::constructible_from<T, Args&&...>)
+    void emplace_back(Args&&... args);
+
     template <typename U>
     void insert(std::size_t index, U&& value)
         requires (can_shift && std::is_constructible_v<T, U&&>);
@@ -67,14 +71,14 @@ private:
     [[nodiscard]] std::size_t next_capacity() const;
     void check_index(std::size_t index) const;
 
-    template <typename U>
-    static void append_to(buffer_type& buffer, U&& value);
+    template <typename... Args>
+    static void append_to(buffer_type& buffer, Args&&... args);
 
     template <typename U>
     void push_back_impl(U&& value);
 
-    template <typename U>
-    void insert_with_growth(std::size_t index, U&& value);
+    template <typename... Args>
+    void insert_with_growth(std::size_t index, Args&&... args);
 };
 
 #include "dynamic_array.tpp"

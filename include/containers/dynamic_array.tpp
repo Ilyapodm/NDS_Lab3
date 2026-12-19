@@ -125,10 +125,10 @@ std::size_t DynamicArray<T>::next_capacity() const {
 }
 
 template <typename T>
-template <typename U>
-void DynamicArray<T>::append_to(buffer_type& buffer, U&& value) {
+template <typename... Args>
+void DynamicArray<T>::append_to(buffer_type& buffer, Args&&... args) {
     auto& size = buffer.get_deleter().size;
-    std::construct_at(buffer.get() + size, std::forward<U>(value));
+    std::construct_at(buffer.get() + size, std::forward<Args>(args)...);
     ++size;
 }
 
@@ -166,6 +166,17 @@ void DynamicArray<T>::push_back_impl(U&& value) {
 }
 
 template <typename T>
+template <typename... Args>
+    requires (DynamicArray<T>::can_relocate && std::constructible_from<T, Args&&...>)
+void DynamicArray<T>::emplace_back(Args&&... args) {
+    if (size() == capacity()) {
+        insert_with_growth(size(), std::forward<Args>(args)...);
+    } else {
+        append_to(buffer_, std::forward<Args>(args)...);
+    }
+}
+
+template <typename T>
 template <typename U>
 void DynamicArray<T>::insert(std::size_t index, U&& value)
     requires (can_shift && std::is_constructible_v<T, U&&>) {
@@ -193,11 +204,11 @@ void DynamicArray<T>::insert(std::size_t index, U&& value)
 }
 
 template <typename T>
-template <typename U>
-void DynamicArray<T>::insert_with_growth(std::size_t index, U&& value) {
+template <typename... Args>
+void DynamicArray<T>::insert_with_growth(std::size_t index, Args&&... args) {
     // allocate before consuming an argument that may be an element of this array
     auto next = allocate_buffer(next_capacity());
-    T pending(std::forward<U>(value));
+    T pending(std::forward<Args>(args)...);
     for (std::size_t position = 0; position < index; ++position) {
         append_to(next, std::move_if_noexcept(buffer_[position]));
     }
