@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <memory>
 #include <type_traits>
+#include <concepts>
 
 template <typename T>
 class DynamicArray {
@@ -40,8 +41,7 @@ public:
     void push_back(T&& value) requires can_relocate;
 
     template <typename... Args>
-        requires (can_relocate && std::constructible_from<T, Args&&...>)
-    void emplace_back(Args&&... args);
+    void emplace_back(Args&&... args) requires (can_relocate && std::constructible_from<T, Args&&...>);
 
     template <typename U>
     void insert(std::size_t index, U&& value)

@@ -167,8 +167,9 @@ void DynamicArray<T>::push_back_impl(U&& value) {
 
 template <typename T>
 template <typename... Args>
-    requires (DynamicArray<T>::can_relocate && std::constructible_from<T, Args&&...>)
-void DynamicArray<T>::emplace_back(Args&&... args) {
+void DynamicArray<T>::emplace_back(Args&&... args) 
+    requires (can_relocate && std::constructible_from<T, Args&&...>)
+{
     if (size() == capacity()) {
         insert_with_growth(size(), std::forward<Args>(args)...);
     } else {
