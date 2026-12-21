@@ -19,4 +19,15 @@ if(NOT TARGET GTest::gtest_main)
 endif()
 
 include(GoogleTest)
-# Register future test executables with gtest_discover_tests().
+
+add_executable(nds_lab3_heap_tests test_binary_heap.cpp)
+target_link_libraries(nds_lab3_heap_tests PRIVATE nds_lab3_containers GTest::gtest_main)
+gtest_discover_tests(nds_lab3_heap_tests)
+
+add_executable(nds_lab3_sequence_tests test_array_sequence.cpp)
+target_link_libraries(nds_lab3_sequence_tests PRIVATE nds_lab3_containers GTest::gtest_main)
+gtest_discover_tests(nds_lab3_sequence_tests)
+
+add_executable(nds_lab3_array_tests test_dynamic_array.cpp)
+target_link_libraries(nds_lab3_array_tests PRIVATE nds_lab3_containers GTest::gtest_main)
+gtest_discover_tests(nds_lab3_array_tests)

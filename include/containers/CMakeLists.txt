@@ -1,6 +1,8 @@
 add_library(nds_lab3_containers INTERFACE
     dynamic_array.hpp
     dynamic_array.tpp
+    sequence.hpp
+    array_sequence.hpp
     binary_heap.hpp
     binary_heap.tpp
     queue.hpp
