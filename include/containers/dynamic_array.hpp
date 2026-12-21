@@ -45,9 +45,10 @@ public:
 
     template <typename U>
     void insert(std::size_t index, U&& value)
-        requires (can_shift && std::is_constructible_v<T, U&&>);
+        requires (can_relocate &&
+                  (std::is_constructible_v<T, U&&> || std::same_as<U&&, T&&>));
 
-    void erase(std::size_t index) requires std::is_nothrow_move_assignable_v<T>;
+    void erase(std::size_t index) requires (can_relocate || std::is_nothrow_move_assignable_v<T>);
 
     // requires a nonempty array and never allocates during rollback
     void pop_back() noexcept;
@@ -77,8 +78,11 @@ private:
     template <typename U>
     void push_back_impl(U&& value);
 
+    template <typename U>
+    void insert_impl(std::size_t index, U&& value);
+
     template <typename... Args>
-    void insert_with_growth(std::size_t index, Args&&... args);
+    void insert_in_new_buffer(std::size_t index, std::size_t new_capacity, Args&&... args);
 };
 
 #include "dynamic_array.tpp"

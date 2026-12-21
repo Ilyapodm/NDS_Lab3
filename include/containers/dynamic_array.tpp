@@ -159,7 +159,7 @@ template <typename T>
 template <typename U>
 void DynamicArray<T>::push_back_impl(U&& value) {
     if (size() == capacity()) {
-        insert_with_growth(size(), std::forward<U>(value));
+        insert_in_new_buffer(size(), next_capacity(), std::forward<U>(value));
     } else {
         append_to(buffer_, std::forward<U>(value));
     }
@@ -171,7 +171,7 @@ void DynamicArray<T>::emplace_back(Args&&... args)
     requires (can_relocate && std::constructible_from<T, Args&&...>)
 {
     if (size() == capacity()) {
-        insert_with_growth(size(), std::forward<Args>(args)...);
+        insert_in_new_buffer(size(), next_capacity(), std::forward<Args>(args)...);
     } else {
         append_to(buffer_, std::forward<Args>(args)...);
     }
@@ -180,7 +180,19 @@ void DynamicArray<T>::emplace_back(Args&&... args)
 template <typename T>
 template <typename U>
 void DynamicArray<T>::insert(std::size_t index, U&& value)
-    requires (can_shift && std::is_constructible_v<T, U&&>) {
+    requires (can_relocate &&
+              (std::is_constructible_v<T, U&&> || std::same_as<U&&, T&&>)) {
+    if constexpr (std::same_as<U&&, T&&>) {
+        // As with push_back, copy if moving an existing element could throw.
+        insert_impl(index, std::move_if_noexcept(value));
+    } else {
+        insert_impl(index, std::forward<U>(value));
+    }
+}
+
+template <typename T>
+template <typename U>
+void DynamicArray<T>::insert_impl(std::size_t index, U&& value) {
     const auto previous_size = size();
     if (index > previous_size) {
         throw std::out_of_range("dynamic array insertion index out of range");
@@ -189,26 +201,30 @@ void DynamicArray<T>::insert(std::size_t index, U&& value)
         push_back_impl(std::forward<U>(value));
         return;
     }
-    if (previous_size == capacity()) {
-        insert_with_growth(index, std::forward<U>(value));
-        return;
+    if constexpr (can_shift) {
+        if (previous_size < capacity()) {
+            T pending(std::forward<U>(value));
+            // construct the last slot, then assign into the remaining live objects
+            std::construct_at(buffer_.get() + previous_size, std::move(buffer_[previous_size - 1]));
+            for (std::size_t position = previous_size - 1; position > index; --position) {
+                buffer_[position] = std::move(buffer_[position - 1]);
+            }
+            buffer_[index] = std::move(pending);
+            ++buffer_.get_deleter().size;
+            return;
+        }
     }
 
-    T pending(std::forward<U>(value));
-    // the last slot needs construction while the remaining slots already contain live objects
-    std::construct_at(buffer_.get() + previous_size, std::move(buffer_[previous_size - 1]));
-    for (std::size_t position = previous_size - 1; position > index; --position) {
-        buffer_[position] = std::move(buffer_[position - 1]);
-    }
-    buffer_[index] = std::move(pending);
-    ++buffer_.get_deleter().size;
+    const std::size_t new_capacity = (previous_size == capacity()) ? next_capacity() : capacity();
+    insert_in_new_buffer(index, new_capacity, std::forward<U>(value));
 }
 
 template <typename T>
 template <typename... Args>
-void DynamicArray<T>::insert_with_growth(std::size_t index, Args&&... args) {
+void DynamicArray<T>::insert_in_new_buffer(std::size_t index, std::size_t new_capacity,
+                                           Args&&... args) {
     // allocate before consuming an argument that may be an element of this array
-    auto next = allocate_buffer(next_capacity());
+    auto next = allocate_buffer(new_capacity);
     T pending(std::forward<Args>(args)...);
     for (std::size_t position = 0; position < index; ++position) {
         append_to(next, std::move_if_noexcept(buffer_[position]));
@@ -221,12 +237,29 @@ void DynamicArray<T>::insert_with_growth(std::size_t index, Args&&... args) {
 }
 
 template <typename T>
-void DynamicArray<T>::erase(std::size_t index) requires std::is_nothrow_move_assignable_v<T> {
+void DynamicArray<T>::erase(std::size_t index)
+    requires (can_relocate || std::is_nothrow_move_assignable_v<T>) {
     check_index(index);
-    for (std::size_t position = index; position + 1 < size(); ++position) {
-        buffer_[position] = std::move(buffer_[position + 1]);
+    if (index == size() - 1) {
+        pop_back();
+        return;
     }
-    pop_back();
+
+    if constexpr (std::is_nothrow_move_assignable_v<T>) {
+        for (std::size_t position = index; position + 1 < size(); ++position) {
+            buffer_[position] = std::move(buffer_[position + 1]);
+        }
+        pop_back();
+    } else {
+        auto next = allocate_buffer(capacity());
+        for (std::size_t position = 0; position < index; ++position) {
+            append_to(next, std::move_if_noexcept(buffer_[position]));
+        }
+        for (std::size_t position = index + 1; position < size(); ++position) {
+            append_to(next, std::move_if_noexcept(buffer_[position]));
+        }
+        buffer_.swap(next);
+    }
 }
 
 template <typename T>
