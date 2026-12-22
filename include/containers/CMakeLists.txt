@@ -5,6 +5,8 @@ add_library(nds_lab3_containers INTERFACE
     array_sequence.hpp
     binary_heap.hpp
     binary_heap.tpp
+    priority_queue.hpp
+    priority_queue.tpp
     queue.hpp
     queue.tpp
 )
