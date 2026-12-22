@@ -64,6 +64,7 @@ public:
     using value_type = T;
     using comparator_type = Compare;
 
+    // prevent implicit conversion from a comparator to a heap
     explicit BinaryHeap(Compare comp = Compare{});
     BinaryHeap(Compare comp, DynamicArray<T> arr);
 
@@ -90,6 +91,19 @@ public:
 
     const T& top() const;
     void pop();
+    [[nodiscard]] T extract();
+
+    // preserve comparator state when constructing another heap-backed container
+    [[nodiscard]] const Compare& comparator() const noexcept { return comp_; }
+
+    // Borrowed references in priority order, with physical index breaking ties.
+    [[nodiscard]] const T& ranked_at(std::size_t index) const;
+    [[nodiscard]] const T& lowest_priority() const;
+
+    // Visit the half-open rank range [first, last); the visitor must not modify this heap.
+    template <typename Visitor>
+        requires std::invocable<Visitor&, const T&>
+    void for_each_ranked(std::size_t first, std::size_t last, Visitor&& visitor) const;
 
     std::size_t size() const noexcept;
     bool empty() const noexcept;
@@ -112,6 +126,7 @@ private:
     static constexpr std::size_t parent(std::size_t i) noexcept { return (i - 1) / 2; }  // i > 0
 
     bool higher_priority(std::size_t a, std::size_t b) const noexcept;
+    bool ranks_before(std::size_t a, std::size_t b) const noexcept;
 
     void sift_up(std::size_t i) noexcept;
     void sift_down(std::size_t i) noexcept;

@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -53,6 +54,32 @@ struct ValueComparator {
     }
 };
 
+struct CopyExtractValue {
+    int priority;
+    const bool* fail_copy;
+    int* copies;
+
+    CopyExtractValue(int priority, const bool& fail_copy, int& copies)
+        : priority(priority), fail_copy(&fail_copy), copies(&copies) {}
+
+    explicit CopyExtractValue(const CopyExtractValue& other)
+        : priority(other.priority), fail_copy(other.fail_copy), copies(other.copies) {
+        if (*fail_copy) {
+            throw std::runtime_error("copy failed");
+        }
+        ++*copies;
+    }
+
+    CopyExtractValue(CopyExtractValue&&) = delete;
+
+    // count only extraction, not exchanges during heap maintenance
+    friend void swap(CopyExtractValue& a, CopyExtractValue& b) noexcept {
+        std::ranges::swap(a.priority, b.priority);
+        std::ranges::swap(a.fail_copy, b.fail_copy);
+        std::ranges::swap(a.copies, b.copies);
+    }
+};
+
 struct ThrowingMoveComparator {
     const bool* fail_move;
 
@@ -79,6 +106,7 @@ TEST(BinaryHeap, EmptyHeap) {
     EXPECT_EQ(heap.size(), 0u);
     EXPECT_THROW(heap.top(), std::logic_error);
     EXPECT_THROW(heap.pop(), std::logic_error);
+    EXPECT_THROW((void)heap.extract(), std::logic_error);
 }
 
 TEST(BinaryHeap, PushAndPopMaxHeap) {
@@ -212,8 +240,55 @@ TEST(BinaryHeap, MoveOnlyValues) {
     EXPECT_TRUE(heap.empty());
     ASSERT_EQ(moved.size(), 2u);
     EXPECT_EQ(*moved.top(), 2);
-    moved.pop();
+    const auto* first = moved.top().get();
+    auto extracted = moved.extract();
+    ASSERT_EQ(extracted.get(), first);
+    EXPECT_EQ(*extracted, 2);
     EXPECT_EQ(*moved.top(), 5);
+}
+
+TEST(BinaryHeap, ExtractMovesWhenCopyWouldThrow) {
+    BinaryHeap<ThrowingCopyValue, ValueComparator> heap(ValueComparator{false});
+    heap.emplace(2, true);
+    heap.emplace(7, true);
+    heap.emplace(4, true);
+
+    for (int expected : {7, 4, 2}) {
+        ASSERT_FALSE(heap.empty());
+        auto result = heap.extract();
+        EXPECT_EQ(result.priority, expected);
+    }
+    EXPECT_TRUE(heap.empty());
+}
+
+TEST(BinaryHeap, ExtractCopiesOnceAndPreservesHeapOnFailure) {
+    bool fail_copy = false;
+    int copies = 0;
+    auto compare = [](const CopyExtractValue& a, const CopyExtractValue& b) noexcept {
+        return a.priority < b.priority;
+    };
+    BinaryHeap<CopyExtractValue, decltype(compare)> heap(compare);
+    heap.emplace(5, fail_copy, copies);
+    heap.emplace(1, fail_copy, copies);
+    heap.emplace(3, fail_copy, copies);
+
+    const auto* first = &heap.top();
+    fail_copy = true;
+    EXPECT_THROW((void)heap.extract(), std::runtime_error);
+    ASSERT_EQ(heap.size(), 3u);
+    EXPECT_EQ(&heap.top(), first);
+    EXPECT_EQ(heap.top().priority, 1);
+
+    fail_copy = false;
+    copies = 0;
+    auto result = heap.extract();
+    EXPECT_EQ(result.priority, 1);
+    EXPECT_EQ(copies, 1);
+    ASSERT_EQ(heap.size(), 2u);
+    EXPECT_EQ(heap.top().priority, 3);
+    EXPECT_EQ(heap.extract().priority, 3);
+    EXPECT_EQ(heap.extract().priority, 5);
+    EXPECT_TRUE(heap.empty());
 }
 
 TEST(BinaryHeap, FailedCopyAssignmentPreservesHeap) {
@@ -248,4 +323,70 @@ TEST(BinaryHeap, MoveConstructionUsesComparatorCopyWhenMoveCanThrow) {
     EXPECT_TRUE(original.empty());
     ASSERT_EQ(moved.size(), 2u);
     EXPECT_EQ(moved.top(), 7);
+}
+
+TEST(BinaryHeap, RankedAccessAndTraversal) {
+    BinaryHeap<int, std::less<>> heap;
+    for (int value : {1, 4, 2, 9, 7, 3, 5}) {
+        heap.push(value);
+    }
+
+    const std::vector<int> ordered{1, 2, 3, 4, 5, 7, 9};
+    for (std::size_t index = 0; index < ordered.size(); ++index) {
+        EXPECT_EQ(heap.ranked_at(index), ordered[index]);
+    }
+    EXPECT_EQ(&heap.ranked_at(0), &heap.top());
+    EXPECT_EQ(&heap.lowest_priority(), &heap.ranked_at(heap.size() - 1));
+
+    std::vector<int> visited;
+    heap.for_each_ranked(2, 5, [&](const int& value) { visited.push_back(value); });
+    EXPECT_EQ(visited, (std::vector<int>{3, 4, 5}));
+    EXPECT_EQ(heap.size(), ordered.size());
+    for (int expected : ordered) {
+        EXPECT_EQ(heap.top(), expected);
+        heap.pop();
+    }
+}
+
+TEST(BinaryHeap, RankedAccessDoesNotCopyAndHandlesTies) {
+    auto compare = [](const std::unique_ptr<int>& a, const std::unique_ptr<int>& b) noexcept {
+        return *a < *b;
+    };
+    BinaryHeap<std::unique_ptr<int>, decltype(compare)> heap(compare);
+    heap.emplace(std::make_unique<int>(2));
+    heap.emplace(std::make_unique<int>(2));
+    heap.emplace(std::make_unique<int>(2));
+
+    const auto* first = &heap.ranked_at(0);
+    const auto* second = &heap.ranked_at(1);
+    const auto* last = &heap.ranked_at(2);
+    EXPECT_NE(first, second);
+    EXPECT_NE(second, last);
+    EXPECT_NE(first, last);
+    EXPECT_EQ(last, &heap.lowest_priority());
+
+    std::vector<const std::unique_ptr<int>*> visited;
+    heap.for_each_ranked(0, 3, [&](const auto& value) { visited.push_back(&value); });
+    EXPECT_EQ(visited, (std::vector{first, second, last}));
+    EXPECT_EQ(heap.size(), 3u);
+}
+
+TEST(BinaryHeap, RankedBoundsAndThrowingVisitor) {
+    BinaryHeap<int> heap;
+    EXPECT_THROW((void)heap.ranked_at(0), std::out_of_range);
+    EXPECT_THROW((void)heap.lowest_priority(), std::out_of_range);
+    heap.for_each_ranked(0, 0, [](int) { ADD_FAILURE(); });
+
+    heap.push(1);
+    heap.push(5);
+    EXPECT_THROW((void)heap.ranked_at(2), std::out_of_range);
+    EXPECT_THROW(heap.for_each_ranked(1, 0, [](int) {}), std::out_of_range);
+    EXPECT_THROW(heap.for_each_ranked(0, 3, [](int) {}), std::out_of_range);
+    EXPECT_THROW(heap.for_each_ranked(0, 2, [](int value) {
+        if (value == 1) {
+            throw std::runtime_error("visitor failed");
+        }
+    }), std::runtime_error);
+    EXPECT_EQ(heap.top(), 5);
+    EXPECT_EQ(heap.size(), 2u);
 }
