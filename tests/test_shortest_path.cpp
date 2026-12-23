@@ -162,7 +162,10 @@ TEST(ShortestPath, AStarReopensVerticesWithAdmissibleInconsistentHeuristic) {
     // vertex 3 estimates the true remaining cost 4 while vertex 2 estimates 0
     // the arc 3 -> 2 violates consistency, so vertex 2 must be expanded again
     auto heuristic = [](int id, int) { return id == 3 ? 4 : 0; };
-    const auto result = graph.a_star(1, 4, 0, std::plus<>{}, heuristic);
+    std::vector<int> history;
+    const auto result = graph.a_star(1, 4, 0, std::plus<>{}, heuristic, std::less<>{},
+                                     [&](int id) { history.push_back(id); });
+    EXPECT_EQ(history, (std::vector<int>{1, 2, 3, 2}));
     ASSERT_TRUE(result.route);
     EXPECT_EQ(result.route->cost, 5);
     EXPECT_EQ(path_ids(result.route->path), (std::vector<int>{1, 3, 2, 4}));
@@ -471,4 +474,24 @@ TEST(ShortestPath, MatchesReferenceDistancesOnSmallSeededGraphs) {
             }
         }
     }
+}
+
+TEST(ShortestPath, ObserverSkipsStaleEntriesAndGoal) {
+    DirectedGraph<int, int, int> graph;
+    for (int i = 0; i < 4; ++i) graph.add_vertex(i, i);
+    graph.add_arc(0, 1, 10);
+    graph.add_arc(0, 2, 2);
+    graph.add_arc(2, 1, 3);
+    graph.add_arc(1, 3, 20);
+    std::vector<int> history;
+    auto record = [&](int id) { history.push_back(id); };
+    const auto result = graph.dijkstra(0, 3, 0, std::plus<>{}, std::less<>{}, record);
+    EXPECT_EQ(history, (std::vector<int>{0, 2, 1}));
+    EXPECT_EQ(history.size(), result.statistics.expanded_vertices);
+    EXPECT_EQ(result.statistics.stale_pops, 1);
+    history.clear();
+    const auto same = graph.a_star(0, 0, 0, std::plus<>{}, [](int, int) { return 0; },
+                                   std::less<>{}, record);
+    EXPECT_TRUE(history.empty());
+    EXPECT_TRUE(same.route);
 }

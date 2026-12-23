@@ -30,12 +30,13 @@ template <typename Combine, typename Compare>
               heap_detail::HeapComparator<Compare, Weight>)
 DirectedGraph<ID, Value, Weight>::search_result_type
 DirectedGraph<ID, Value, Weight>::dijkstra(const ID& from, const ID& to, const Weight& zero,
-                                         Combine&& combine, Compare compare) const {
+                                         Combine&& combine, Compare compare,
+                                         const expansion_observer& observe) const {
     // dijkstra uses its known cost directly and needs no extra aggregation with the neutral weight
     auto priority_of = [](const ID&, const ID&, const Weight& g) noexcept -> const Weight& {
         return g;
     };
-    return shortest_path_impl(from, to, zero, combine, compare, priority_of);
+    return shortest_path_impl(from, to, zero, combine, compare, priority_of, observe);
 }
 
 template <graph_detail::VertexID ID, graph_detail::StoredObject Value,
@@ -47,7 +48,8 @@ template <typename Combine, typename Heuristic, typename Compare>
               heap_detail::HeapComparator<Compare, Weight>)
 DirectedGraph<ID, Value, Weight>::search_result_type
 DirectedGraph<ID, Value, Weight>::a_star(const ID& from, const ID& to, const Weight& zero,
-                                       Combine&& combine, Heuristic&& heuristic, Compare compare) const {
+                                       Combine&& combine, Heuristic&& heuristic, Compare compare,
+                                         const expansion_observer& observe) const {
     // check the heuristic here because the shared search only sees the priority lambda
     graph_search_detail::require_callable(heuristic);
     // a* differs only in priority: estimate the total cost by extending g with h
@@ -55,7 +57,7 @@ DirectedGraph<ID, Value, Weight>::a_star(const ID& from, const ID& to, const Wei
         const Weight h = std::invoke(heuristic, vertex, goal);
         return std::invoke(combine, g, h);
     };
-    return shortest_path_impl(from, to, zero, combine, compare, priority_of);
+    return shortest_path_impl(from, to, zero, combine, compare, priority_of, observe);
 }
 
 template <graph_detail::VertexID ID, graph_detail::StoredObject Value,
@@ -81,7 +83,8 @@ template <typename Combine, typename Compare, typename PriorityOf>
 DirectedGraph<ID, Value, Weight>::search_result_type  // "аггрегатор, компаратор и функция вычисления приоритета" - last 3
 DirectedGraph<ID, Value, Weight>::shortest_path_impl(const ID& from, const ID& to, const Weight& zero,
                                                    Combine& combine, const Compare& compare,
-                                                   PriorityOf& priority_of) const {
+                                                   PriorityOf& priority_of,
+                                                   const expansion_observer& observe) const {
     graph_search_detail::require_callable(combine);
     graph_search_detail::require_callable(compare);
 
@@ -138,6 +141,10 @@ DirectedGraph<ID, Value, Weight>::shortest_path_impl(const ID& from, const ID& t
         }
 
         ++context.statistics.expanded_vertices;
+        // skip stale entries and the goal exactly as the expansion counter does
+        if (observe) {
+            observe(id);
+        }
         for_each_outgoing_arc(id, [&](const ID& neighbor, const Weight& weight) {
             relax_arc(context, current, neighbor, weight);
         });

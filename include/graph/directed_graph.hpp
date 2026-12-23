@@ -78,6 +78,8 @@ public:
     using comparator_type = typename tree_type::comparator_type;
     using path_result_type = PathResult<ID, Weight>;
     using search_result_type = SearchResult<ID, Weight>;
+    // called synchronously once per expansion, including reopens. the id belongs to the graph.
+    using expansion_observer = std::function<void(const ID&)>;
 
     DirectedGraph() requires std::default_initializable<tree_type> = default;  // if ID has default order (<)
     // prevent implicit conversion from a comparator to a graph
@@ -146,7 +148,8 @@ public:
                   graph_search_detail::PathAggregator<Combine, Weight> &&
                   heap_detail::HeapComparator<Compare, Weight>)
     [[nodiscard]] search_result_type dijkstra(const ID& from, const ID& to, const Weight& zero,
-                                              Combine&& combine, Compare compare = Compare{}) const;
+                                              Combine&& combine, Compare compare = Compare{},
+                                              const expansion_observer& observe = {}) const;
 
     // the combined priority estimates the total cost from below, and the heuristic is neutral at the goal
     template <typename Combine, typename Heuristic, typename Compare = std::less<>>
@@ -156,7 +159,8 @@ public:
                   heap_detail::HeapComparator<Compare, Weight>)
     [[nodiscard]] search_result_type a_star(const ID& from, const ID& to, const Weight& zero,
                                             Combine&& combine, Heuristic&& heuristic,
-                                            Compare compare = Compare{}) const;
+                                            Compare compare = Compare{},
+                                            const expansion_observer& observe = {}) const;
 
 private:
     tree_type vertices_;
@@ -189,7 +193,7 @@ private:
     template <typename Combine, typename Compare, typename PriorityOf>
     search_result_type shortest_path_impl(const ID& from, const ID& to, const Weight& zero,
                                          Combine& combine, const Compare& compare,
-                                         PriorityOf& priority_of) const;
+                                         PriorityOf& priority_of, const expansion_observer& observe) const;
 };
 
 #include "directed_graph.tpp"

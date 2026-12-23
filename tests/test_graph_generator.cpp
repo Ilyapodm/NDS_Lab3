@@ -1,4 +1,5 @@
 #include "generators/graph_generator.hpp"
+#include "algorithms/search_measurement.hpp"
 
 #include <gtest/gtest.h>
 
@@ -193,3 +194,22 @@ TEST(Generators, EuclideanAStarMatchesDijkstraOnAllTopologies) {
 }
 
 }  // namespace
+
+TEST(SearchMeasurement, ManualShortcutWorksWithZeroHeuristic) {
+    generators::Graph graph;
+    graph.add_vertex(0, generators::Point{0, 0});
+    graph.add_vertex(1, generators::Point{100, 0});
+    graph.add_vertex(2, generators::Point{5, 0});
+    graph.add_arc(0, 2, 5.0);
+    graph.add_arc(0, 1, 1.0);
+    graph.add_arc(1, 2, 1.0);
+    const auto timed = search_measurement::measure(graph, 0, 2, true, false);
+    DynamicArray<std::size_t> history;
+    const auto replay = search_measurement::search(graph, 0, 2, true, false,
+        [&](std::size_t id) { history.push_back(id); });
+    ASSERT_TRUE(timed.result.route);
+    ASSERT_TRUE(replay.route);
+    EXPECT_EQ(timed.result.route->cost, 2.0);
+    EXPECT_EQ(replay.route->cost, timed.result.route->cost);
+    EXPECT_EQ(history.size(), timed.result.statistics.expanded_vertices);
+}
