@@ -43,3 +43,7 @@ gtest_discover_tests(nds_lab3_graph_tests)
 add_executable(nds_lab3_search_tests test_shortest_path.cpp)
 target_link_libraries(nds_lab3_search_tests PRIVATE nds_lab3_algorithms GTest::gtest_main)
 gtest_discover_tests(nds_lab3_search_tests)
+
+add_executable(nds_lab3_generator_tests test_graph_generator.cpp)
+target_link_libraries(nds_lab3_generator_tests PRIVATE nds_lab3_generators GTest::gtest_main)
+gtest_discover_tests(nds_lab3_generator_tests)
