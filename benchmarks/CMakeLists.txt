@@ -1,1 +1,2 @@
-# Declare the shortest-path benchmark target when its sources are added.
+add_executable(nds_lab3_benchmark benchmark.cpp)
+target_link_libraries(nds_lab3_benchmark PRIVATE nds_lab3_generators)
