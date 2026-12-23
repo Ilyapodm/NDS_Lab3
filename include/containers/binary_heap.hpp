@@ -55,7 +55,7 @@ namespace heap_detail {
 } // heap_detail
 
 // difference with static_assert is that 'sa' will fail during the instancing the body of the function/class/method, while
-// concepts will exclude from the overrides.
+// concepts will exclude from the overloades.
 
 // or you can write a struct with priority and comparator for it
 template <heap_detail::HeapElement T, heap_detail::HeapComparator<T> Compare = std::greater<>>

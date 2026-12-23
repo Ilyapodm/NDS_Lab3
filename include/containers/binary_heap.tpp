@@ -130,7 +130,7 @@ const T& BinaryHeap<T, Compare>::ranked_at(std::size_t index) const {
 
     const T* result = nullptr;
     for_each_ranked(index, index + 1, [&](const T& value) {
-        result = std::addressof(value);  // because & can be overrided and do everything
+        result = std::addressof(value);  // because & can be overloaded and do everything
     });
     return *result;
 }
