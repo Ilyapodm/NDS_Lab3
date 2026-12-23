@@ -1,51 +1,164 @@
 #pragma once
 
-#include "tree/avl_tree.hpp"
 #include "containers/dynamic_array.hpp"
+#include "tree/avl_tree.hpp"
 
 #include <concepts>
+#include <cstddef>
 #include <functional>
+#include <optional>
 #include <type_traits>
+#include <utility>
 
-template <typename ID, typename Value, typename Weight>
+namespace graph_detail {
+
+template <typename T>
+concept StoredObject = std::is_object_v<T> &&
+    !std::is_array_v<T> &&
+    !std::is_const_v<T> &&
+    !std::is_volatile_v<T> &&
+    std::destructible<T>;  // + non throwing destructor
+
+// each arc stores endpoint ids independently of the tree nodes + incoming & outcoming, so copies
+template <typename T>
+concept VertexID = StoredObject<T> && std::is_copy_constructible_v<T>;
+
+// the complete arc must be copyable or movable without throwing for array relocation
+template <typename Weight, typename ID>
+concept ArcWeight = StoredObject<Weight> && VertexID<ID> &&
+    (std::is_copy_constructible_v<Weight> ||  // the copyability of the ID is already ensured by the VertexID concept
+     (std::is_nothrow_move_constructible_v<ID> && std::is_nothrow_move_constructible_v<Weight>));
+
+template <typename T>
+concept NoThrowSwappable = requires(T& a, T& b) {
+    { std::ranges::swap(a, b) } noexcept;
+};
+
+}  // namespace graph_detail
+
+template <graph_detail::VertexID ID, graph_detail::StoredObject Value,
+          graph_detail::ArcWeight<ID> Weight>
 class DirectedGraph {
+    struct Arc {
+        ID to;
+        Weight weight;
+
+        template <typename W>
+            requires std::constructible_from<Weight, W&&>
+        Arc(const ID& to, W&& weight) : to(to), weight(std::forward<W>(weight)) {}
+
+        // allow swap-and-pop even when individual fields use custom swaps
+        friend void swap(Arc& a, Arc& b) noexcept
+            requires (graph_detail::NoThrowSwappable<ID> && graph_detail::NoThrowSwappable<Weight>) {
+            std::ranges::swap(a.to, b.to);
+            std::ranges::swap(a.weight, b.weight);
+        }
+    };
+
+    struct Vertex {
+        Value value;
+        DynamicArray<Arc> outgoing;
+        DynamicArray<ID> incoming;  // one source id for each incoming arc; its weight lives at the source
+
+        // construct the value inside the tree node, without requiring a movable vertex
+        // exclude Vertex itself: for a non-const Vertex lvalue, the forwarding constructor
+        // could beat the copy constructor if Value accepts arbitrary argument types
+        template <typename V>
+            requires (!std::same_as<std::remove_cvref_t<V>, Vertex> && std::constructible_from<Value, V&&>)
+        explicit Vertex(V&& value) : value(std::forward<V>(value)) {}
+    };
+
+    using tree_type = AVLTree<ID, Vertex>;
+
 public:
+    using id_type = ID;
+    using value_type = Value;
+    using weight_type = Weight;
+    using comparator_type = typename tree_type::comparator_type;
+
+    DirectedGraph() requires std::default_initializable<tree_type> = default;  // if ID has default order (<)
+    // prevent implicit conversion from a comparator to a graph
+    explicit DirectedGraph(comparator_type compare);
+
+    DirectedGraph(const DirectedGraph&) requires std::is_copy_constructible_v<tree_type> = default;  // if ID, Vertex are copyable
+    DirectedGraph& operator=(const DirectedGraph&) requires std::is_copy_assignable_v<tree_type> = default;
+    DirectedGraph(DirectedGraph&& other) noexcept;
+    DirectedGraph& operator=(DirectedGraph&& other) noexcept;
 
     template <typename I, typename V>
-        requires std::constructible_from<ID, I&&> 
-            && std::constructible_from<Value, V>
+        requires std::constructible_from<ID, I&&> && std::constructible_from<Value, V&&>
     bool add_vertex(I&& id, V&& value);
 
     bool remove_vertex(const ID& id);
 
     template <typename W>
+        requires std::constructible_from<Weight, W&&>
     bool add_arc(const ID& from, const ID& to, W&& weight);
-    // check if 'from' exist, 'to' exists and they don't have the arc
 
-    bool remove_arc(const ID& from, const ID& to);  // optimization for unsorted array: swap with 
+    bool remove_arc(const ID& from, const ID& to);
 
     template <typename W>
+        requires std::is_assignable_v<Weight&, W&&>
     bool set_arc_weight(const ID& from, const ID& to, W&& weight);
 
-    std::optional<std::reference_wrapper<const Value>> get_vertex_value(const ID& id) const;
-    std::optional<std::reference_wrapper<Value>> get_vertex_value(const ID& id);  // insted of with_value
+    // references borrow storage from the graph and may be invalidated by changes to it
+    [[nodiscard]] std::optional<std::reference_wrapper<const Value>> get_vertex_value(const ID& id) const;
+    [[nodiscard]] std::optional<std::reference_wrapper<Value>> get_vertex_value(const ID& id);
+    [[nodiscard]] std::optional<std::reference_wrapper<const Weight>> get_arc_weight(
+        const ID& from, const ID& to) const;
+    // keep the original weight accessor available
+    [[nodiscard]] std::optional<std::reference_wrapper<const Weight>> get_weight(
+        const ID& from, const ID& to) const {
+        return get_arc_weight(from, to);
+    }
 
-    std::optional<std::reference_wrapper<const Weight>> get_weight(const ID& from, const ID& to) const;
-    std::optional<std::reference_wrapper<Weight>> get_weight(const ID& from, const ID& to);
+    [[nodiscard]] std::size_t vertex_count() const noexcept;
+    [[nodiscard]] std::size_t arc_count() const noexcept;
+    [[nodiscard]] bool empty() const noexcept;
+    void clear() noexcept;
 
-    
+    [[nodiscard]] bool contains_vertex(const ID& id) const;
+    [[nodiscard]] bool contains_arc(const ID& from, const ID& to) const;
+    [[nodiscard]] std::optional<std::size_t> out_degree(const ID& id) const;
+    [[nodiscard]] std::optional<std::size_t> in_degree(const ID& id) const;
 
+    // visitors must preserve the graph structure during traversal
+    template <typename Visitor>
+        requires std::invocable<Visitor&, const ID&, const Value&>
+    void for_each_vertex(Visitor&& visitor) const;
+
+    template <typename Visitor>
+        requires std::invocable<Visitor&, const ID&, const Weight&>
+    bool for_each_outgoing_arc(const ID& from, Visitor&& visitor) const;
+
+    template <typename Visitor>
+        requires std::invocable<Visitor&, const ID&, const ID&, const Weight&>
+    void for_each_arc(Visitor&& visitor) const;
+
+    auto dijkstra(const ID& from, const ID& to) const;
+
+    template <typename Heuristic>
+    auto a_star(const ID& from, const ID& to, Heuristic&& heuristic) const;
 
 private:
-    struct Edge {
-        ID to;
-        Weight weight;
-    };
+    tree_type vertices_;
+    std::size_t arc_count_ = 0;
 
-    struct Vertex {
-        Value value;
-        DynamicArray<Edge> outgoing;
-    };
+    template <typename Self>
+    auto find_vertex(this Self& self, const ID& id);
 
-    AVLTree<ID, Vertex> vertices_;
+    bool equivalent_id(const ID& a, const ID& b) const;
+    std::optional<std::size_t> find_arc_index(const Vertex& vertex, const ID& to) const;
+    std::optional<std::size_t> find_incoming_index(const Vertex& vertex, const ID& from) const;
+
+    template <typename Element>
+    static void erase_unordered(DynamicArray<Element>& elements, std::size_t index);
+
+    void erase_connection(Vertex& source, std::size_t outgoing_index,
+                          Vertex& destination, std::size_t incoming_index);
+
+    template <typename Heuristic>
+    auto shortest_path_impl(const ID& from, const ID& to, Heuristic&& heuristic) const;
 };
+
+#include "directed_graph.tpp"

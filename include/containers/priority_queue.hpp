@@ -22,7 +22,7 @@ template <typename T, typename U>
 concept EntryArgument = std::constructible_from<T, U&&> ||
     (std::same_as<U&&, T&&> && std::is_copy_constructible_v<T>);
 
-// NOTE
+// a little bit of theory
 // type trait 'is_copy_constructible_v' means copy constructor works
 // while concept "copy_constructible" means copy + move constructors
 
