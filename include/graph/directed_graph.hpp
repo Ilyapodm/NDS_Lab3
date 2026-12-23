@@ -1,5 +1,6 @@
 #pragma once
 
+#include "algorithms/shortest_path.hpp"
 #include "containers/dynamic_array.hpp"
 #include "tree/avl_tree.hpp"
 
@@ -75,6 +76,8 @@ public:
     using value_type = Value;
     using weight_type = Weight;
     using comparator_type = typename tree_type::comparator_type;
+    using path_result_type = PathResult<ID, Weight>;
+    using search_result_type = SearchResult<ID, Weight>;
 
     DirectedGraph() requires std::default_initializable<tree_type> = default;  // if ID has default order (<)
     // prevent implicit conversion from a comparator to a graph
@@ -135,10 +138,25 @@ public:
         requires std::invocable<Visitor&, const ID&, const ID&, const Weight&>
     void for_each_arc(Visitor&& visitor) const;
 
-    auto dijkstra(const ID& from, const ID& to) const;
+    // the caller supplies a neutral cost and an order-preserving aggregation that never
+    // improves a path by extending it; valid weights and overflow are the caller's responsibility
+    // search callables must preserve graph storage and return consistent costs and comparisons
+    template <typename Combine, typename Compare = std::less<>>
+        requires (graph_search_detail::SearchWeight<Weight> &&
+                  graph_search_detail::PathAggregator<Combine, Weight> &&
+                  heap_detail::HeapComparator<Compare, Weight>)
+    [[nodiscard]] search_result_type dijkstra(const ID& from, const ID& to, const Weight& zero,
+                                              Combine&& combine, Compare compare = Compare{}) const;
 
-    template <typename Heuristic>
-    auto a_star(const ID& from, const ID& to, Heuristic&& heuristic) const;
+    // the combined priority estimates the total cost from below, and the heuristic is neutral at the goal
+    template <typename Combine, typename Heuristic, typename Compare = std::less<>>
+        requires (graph_search_detail::SearchWeight<Weight> &&
+                  graph_search_detail::PathAggregator<Combine, Weight> &&
+                  graph_search_detail::PathHeuristic<Heuristic, ID, Weight> &&
+                  heap_detail::HeapComparator<Compare, Weight>)
+    [[nodiscard]] search_result_type a_star(const ID& from, const ID& to, const Weight& zero,
+                                            Combine&& combine, Heuristic&& heuristic,
+                                            Compare compare = Compare{}) const;
 
 private:
     tree_type vertices_;
@@ -157,8 +175,22 @@ private:
     void erase_connection(Vertex& source, std::size_t outgoing_index,
                           Vertex& destination, std::size_t incoming_index);
 
-    template <typename Heuristic>
-    auto shortest_path_impl(const ID& from, const ID& to, Heuristic&& heuristic) const;
+    // instantiate the search containers only for weights supported by the priority queue
+    template <typename Combine, typename Better, typename PriorityOf>
+    struct SearchContext;
+
+    template <typename Context>
+    static void relax_arc(Context& context, const typename Context::state_type& current,
+                          const ID& neighbor, const Weight& weight);
+
+    template <typename Context>
+    search_result_type restore_path(const Context& context, const Weight& zero) const;
+
+    template <typename Combine, typename Compare, typename PriorityOf>
+    search_result_type shortest_path_impl(const ID& from, const ID& to, const Weight& zero,
+                                         Combine& combine, const Compare& compare,
+                                         PriorityOf& priority_of) const;
 };
 
 #include "directed_graph.tpp"
+#include "algorithms/shortest_path.tpp"

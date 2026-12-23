@@ -30,7 +30,7 @@ DirectedGraph<ID, Value, Weight>& DirectedGraph<ID, Value, Weight>::operator=(Di
 
 template <graph_detail::VertexID ID, graph_detail::StoredObject Value,
           graph_detail::ArcWeight<ID> Weight>
-template <typename Self>  // explicit object parametr instead of 2 overrides
+template <typename Self>  // explicit object parametr instead of 2 overloads
 auto DirectedGraph<ID, Value, Weight>::find_vertex(this Self& self, const ID& id) {
     using vertex_type = std::conditional_t<std::is_const_v<Self>, const Vertex, Vertex>;
     vertex_type* result = nullptr;
