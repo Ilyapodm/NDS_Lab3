@@ -48,8 +48,8 @@ add_library(nds_lab3_imgui STATIC
 target_include_directories(nds_lab3_imgui SYSTEM PUBLIC ${imgui_SOURCE_DIR})
 target_link_libraries(nds_lab3_imgui PUBLIC SDL3::SDL3)
 
-add_executable(nds_lab3_gui WIN32 main.cpp graph_app.cpp graph_canvas.cpp)
-target_link_libraries(nds_lab3_gui PRIVATE nds_lab3_imgui nds_lab3_generators)
+add_executable(nds_lab3_gui WIN32 main.cpp graph_app.cpp graph_canvas.cpp network_app.cpp)
+target_link_libraries(nds_lab3_gui PRIVATE nds_lab3_imgui nds_lab3_generators nds_lab3_network)
 if(MSVC)
     target_compile_options(nds_lab3_gui PRIVATE /utf-8)
 endif()

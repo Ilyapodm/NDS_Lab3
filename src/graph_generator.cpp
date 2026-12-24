@@ -32,7 +32,6 @@ struct Builder {
 
     explicit Builder(const GeneratorConfig& config)
         : weight_rng(config.seed + 1u), max_factor(config.max_weight_factor) {}
-    // use +1, because rng 
 
     double weight(size_t from, size_t to) {
         const Point& a = graph.get_vertex_value(from)->get();

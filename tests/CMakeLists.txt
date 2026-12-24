@@ -47,3 +47,7 @@ gtest_discover_tests(nds_lab3_search_tests)
 add_executable(nds_lab3_generator_tests test_graph_generator.cpp)
 target_link_libraries(nds_lab3_generator_tests PRIVATE nds_lab3_generators GTest::gtest_main)
 gtest_discover_tests(nds_lab3_generator_tests)
+
+add_executable(nds_lab3_network_tests test_network.cpp)
+target_link_libraries(nds_lab3_network_tests PRIVATE nds_lab3_network GTest::gtest_main)
+gtest_discover_tests(nds_lab3_network_tests)

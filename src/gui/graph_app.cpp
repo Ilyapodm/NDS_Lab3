@@ -303,9 +303,6 @@ void GraphApp::draw_results() {
 }
 
 void GraphApp::draw(ImFont& heading) {
-    ImGui::SetNextWindowPos({0, 0});
-    ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
-    ImGui::Begin("Graph Lab", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove);
     ImGui::PushFont(&heading, 24);
     ImGui::TextColored(palette::accent, "Графы");
     ImGui::PopFont();
@@ -355,5 +352,4 @@ void GraphApp::draw(ImFont& heading) {
     draw_results();
     ImGui::EndChild();
     ImGui::EndChild();
-    ImGui::End();
 }

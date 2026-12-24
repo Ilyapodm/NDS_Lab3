@@ -1,5 +1,6 @@
 #include "palette.hpp"
 #include "graph_app.hpp"
+#include "network_app.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -104,6 +105,7 @@ int run_window() {
     }
 
     GraphApp app;
+    NetworkApp network_app;
     if (!ImGui_ImplSDL3_InitForSDLRenderer(window.get(), renderer.get())) {
         throw std::runtime_error("Не удалось подключить SDL к Dear ImGui");
     }
@@ -131,7 +133,21 @@ int run_window() {
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
-        app.draw(*heading_font);
+        ImGui::SetNextWindowPos({0, 0});
+        ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
+        ImGui::Begin("Graph Lab", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove);
+        if (ImGui::BeginTabBar("application")) {
+            if (ImGui::BeginTabItem("Редактор графов")) {
+                app.draw(*heading_font);
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem("Маршрутизация сети")) {
+                network_app.draw(*heading_font);
+                ImGui::EndTabItem();
+            }
+            ImGui::EndTabBar();
+        }
+        ImGui::End();
         ImGui::Render();
 
         SDL_SetRenderScale(renderer.get(), io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);

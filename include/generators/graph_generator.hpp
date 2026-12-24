@@ -15,7 +15,7 @@ struct Point {
 using Graph = DirectedGraph<std::size_t, Point, double>;
 
 enum class Topology { Path, Cycle, Star, Wheel, Complete, Grid, Random, RandomConnected };
-
+// randomconnected - "сильно связанный граф"
 struct GeneratorConfig {
     Topology topology = Topology::Grid;
     std::size_t vertex_count = 100;  // ignored by the grid, which uses width * height
